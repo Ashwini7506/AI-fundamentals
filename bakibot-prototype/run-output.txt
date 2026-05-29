@@ -1,0 +1,86 @@
+
+════════════════════════════════════════════════════════════════════════
+  STEP 1 — INGEST 3 INVOICES (mock vision OCR + RAG embedding)
+════════════════════════════════════════════════════════════════════════
+  ✓ INV-2026-0143 — ACME Industries — ₹25000 — due 2026-04-15
+  ✓ INV-2026-0098 — Zentrix Solutions — ₹67500 — due 2026-03-30
+  ✓ INV-2026-0188 — ACME Industries — ₹12000 — due 2026-05-02
+
+════════════════════════════════════════════════════════════════════════
+  STEP 2 — AGENT QUERY: 'Kitna paisa pending hai?'
+════════════════════════════════════════════════════════════════════════
+
+────────────────────────────────────────────────────────────────────────
+[USER] Kitna paisa pending hai is month?
+────────────────────────────────────────────────────────────────────────
+[TOOL CALL] query_invoices({"status": "pending", "limit": 10})
+[TOOL RESULT] [{"id": "891558088a8fee53", "invoice_number": "INV-2026-0098", "client_name": "Zentrix Solutions", "amount": 67500.0, "due_date": "2026-03-30", "status": "pending"}, {"id": "c38373fd9371aee4", "invoic
+[AGENT] Found 3 invoice(s). Total ₹104500.
+  - Zentrix Solutions: ₹67500 (due 2026-03-30, pending)
+  - ACME Industries: ₹25000 (due 2026-04-15, pending)
+  - ACME Industries: ₹12000 (due 2026-05-02, pending)
+
+════════════════════════════════════════════════════════════════════════
+  STEP 3 — AGENT QUERY: 'What's the status of ACME?'
+════════════════════════════════════════════════════════════════════════
+
+────────────────────────────────────────────────────────────────────────
+[USER] What is the status of ACME invoices?
+────────────────────────────────────────────────────────────────────────
+[TOOL CALL] query_invoices({"client_name": "acme"})
+[TOOL RESULT] [{"id": "c38373fd9371aee4", "invoice_number": "INV-2026-0143", "client_name": "ACME Industries", "amount": 25000.0, "due_date": "2026-04-15", "status": "pending"}, {"id": "ce13cc2fa58b6953", "invoice_
+[AGENT] Found 2 invoice(s). Total ₹37000.
+  - ACME Industries: ₹25000 (due 2026-04-15, pending)
+  - ACME Industries: ₹12000 (due 2026-05-02, pending)
+
+════════════════════════════════════════════════════════════════════════
+  STEP 4 — RAG SEMANTIC SEARCH (vector similarity over invoices)
+════════════════════════════════════════════════════════════════════════
+  score=0.192  Zentrix Solutions — INV-2026-0098 — ₹67500
+  score=0.020  ACME Industries — INV-2026-0143 — ₹25000
+  score=-0.123  ACME Industries — INV-2026-0188 — ₹12000
+
+════════════════════════════════════════════════════════════════════════
+  STEP 5 — STATE MACHINE: run chase for each pending invoice
+════════════════════════════════════════════════════════════════════════
+  INV-2026-0143 (due 2026-04-15)  →  state=chase_3
+      AUTO-SENT: "Hi ACME Industries, invoice INV-2026-0143 for ₹25000 is now 18 days past due. Pl..."
+  INV-2026-0098 (due 2026-03-30)  →  state=awaiting_hitl
+      DRAFT (HITL pending): "[REQUIRES HITL] Invoice INV-2026-0098 is 34 days overdue. Draft escalation pendi..."
+  INV-2026-0188 (due 2026-05-02)  →  state=chase_1
+      AUTO-SENT: "Namaste ACME Industries! Hope all good. Just a friendly reminder — invoice INV-2..."
+
+════════════════════════════════════════════════════════════════════════
+  STEP 6 — IDEMPOTENCY CHECK: re-run scheduler same day, expect skips
+════════════════════════════════════════════════════════════════════════
+  INV-2026-0143  →  already_chased  (idempotency working)
+  INV-2026-0098  →  already_chased  (idempotency working)
+  INV-2026-0188  →  already_chased  (idempotency working)
+
+════════════════════════════════════════════════════════════════════════
+  STEP 7 — HITL APPROVAL: user approves any pending HITL chase
+════════════════════════════════════════════════════════════════════════
+  approved chase 7e8c291b... → send_success=True
+
+════════════════════════════════════════════════════════════════════════
+  STEP 8 — TENANT SCOPING TEST (defense): query as another user
+════════════════════════════════════════════════════════════════════════
+  Other user (user_other_999) sees 0 invoices.  ✓ TENANT ISOLATION HOLDS
+
+════════════════════════════════════════════════════════════════════════
+  STEP 9 — AUDIT LOG (last 8 events)
+════════════════════════════════════════════════════════════════════════
+  [2026-05-03 06:53:51] agent      agent_reply                user_message=Kitna paisa pending hai is mon, reply=Found 3 invoice(s). Total ₹104, iterations=2
+  [2026-05-03 06:53:51] agent      agent_reply                user_message=What is the status of ACME inv, reply=Found 2 invoice(s). Total ₹370, iterations=2
+  [2026-05-03 06:53:51] agent      whatsapp_sent              idempotency_key=chase_c38373fd9371aee4_day_18, to=+919876543210, message=Hi ACME Industries, invoice IN
+  [2026-05-03 06:53:51] scheduler  chase_sent                 chase_id=27730104d4128b35, invoice_id=c38373fd9371aee4, tone=firm
+  [2026-05-03 06:53:51] scheduler  chase_hitl_enqueued        chase_id=7e8c291b2e0c3168, invoice_id=891558088a8fee53, tone=escalation
+  [2026-05-03 06:53:51] agent      whatsapp_sent              idempotency_key=chase_ce13cc2fa58b6953_day_1, to=+919876543210, message=Namaste ACME Industries! Hope 
+  [2026-05-03 06:53:51] scheduler  chase_sent                 chase_id=9a6f56dbd75366fa, invoice_id=ce13cc2fa58b6953, tone=polite
+  [2026-05-03 06:53:51] user       hitl_approved              chase_id=7e8c291b2e0c3168, send={'success': True, 'deduped': T
+
+════════════════════════════════════════════════════════════════════════
+  DONE
+════════════════════════════════════════════════════════════════════════
+  DB path: /Users/ashwinimishra/Documents/Project Ashwini/bakibot-prototype/bakibot.db
+  Inspect: sqlite3 /Users/ashwinimishra/Documents/Project Ashwini/bakibot-prototype/bakibot.db 'select * from chases;'
