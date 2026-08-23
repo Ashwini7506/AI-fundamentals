@@ -96,6 +96,14 @@ Each unit has:
 
 A voice-first vernacular AI commerce platform for the next billion Indian users. Built progressively across 14 days. See `/capstone/DAKSHIN-SOP.md` for the full project spec.
 
+## Portfolio project — Daakwala
+
+Daakwala is a voice-first family agent for Indian households, built as an Android app plus a FastAPI backend. It focuses on Hindi/Hinglish task execution across communication, ordering, money, health, emergency, entertainment, and productivity workflows, with family safety controls, phone-side permissions, provider routing, long-term memory, and human-in-the-loop confirmations.
+
+- Repository: https://github.com/Ashwini7506/daakwala
+- Stack: Kotlin/Jetpack Compose Android app, Python FastAPI backend, SQLite/SQLAlchemy, LLM provider routing, Bolna voice integration, Composio app actions, Firebase push, Android accessibility and notification integrations
+- Product focus: vernacular voice UX, safe task automation, memory architecture, skill/capability retrieval, onboarding, provider key management, and caregiver-aware workflows
+
 ---
 
 ## License
